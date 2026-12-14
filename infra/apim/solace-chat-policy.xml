@@ -1,0 +1,48 @@
+<!--
+  Inbound policy for the APIM API "solace-chat" (path /solace).
+  Apply: APIM > APIs > Solace Chat > All operations > Policies > paste, or
+    az apim api policy ... (see specs/004-invite-only/plan.md)
+
+  llm-token-limit is NOT available on the Consumption tier (it supports classic
+  Developer/Basic/Standard/Premium and the v2 tiers). On Consumption, the per-user and
+  global daily budgets enforced in api/chat/index.js are the cap, and the Azure OpenAI
+  deployment's TPM capacity is the hard ceiling.
+-->
+<policies>
+  <inbound>
+    <base />
+    <!-- Only the Solace function calls this API, and it always sends a hashed user id -->
+    <check-header name="X-Solace-User" failed-check-httpcode="401" failed-check-error-message="Missing user id" ignore-case="false" />
+    <set-header name="api-key" exists-action="override">
+      <value>{{openai-api-key}}</value>
+    </set-header>
+    <set-query-parameter name="api-version" exists-action="skip">
+      <value>2024-06-01</value>
+    </set-query-parameter>
+    <!-- Per user: burst + daily quota (403 when the daily quota is spent) -->
+    <llm-token-limit
+      counter-key="@(context.Request.Headers.GetValueOrDefault(&quot;X-Solace-User&quot;, &quot;anon&quot;))"
+      tokens-per-minute="4000"
+      token-quota="50000"
+      token-quota-period="Daily"
+      estimate-prompt-tokens="true"
+      remaining-quota-tokens-header-name="x-solace-remaining-tokens" />
+    <!-- Whole app: ceiling regardless of how many invited users there are -->
+    <llm-token-limit
+      counter-key="solace-global"
+      tokens-per-minute="20000"
+      token-quota="500000"
+      token-quota-period="Daily"
+      estimate-prompt-tokens="true" />
+    <!-- Browsers never call APIM directly (the SWA function does), so no CORS block -->
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>
