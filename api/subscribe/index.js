@@ -1,14 +1,15 @@
 /**
  * POST /api/subscribe
- * Stores email signups in Azure Table Storage with honeypot + time-based bot protection.
+ * Stores newsletter signups in Azure Table Storage with honeypot + time-based bot protection.
+ * Newsletter signup does NOT grant agent access; that goes through /api/access + the allowlist.
  * Sends SMS notification to owner on each signup.
  */
 var crypto = require("crypto");
 var { TableClient } = require("@azure/data-tables");
 var { EmailClient } = require("@azure/communication-email");
+var access = require("../shared/access");
 
 var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-var MIN_SUBMIT_MS = 3000; // 3 seconds minimum between page load and submit
 var RATE_LIMIT_MAX = 5;       // max submissions per IP per window
 var RATE_LIMIT_WINDOW_MS = 3600000; // 1 hour
 
@@ -33,25 +34,16 @@ module.exports = async function (context, req) {
   }
 
   var email = (req.body.email || "").trim().toLowerCase();
-  var source = req.body.source || "unknown";
-  var honeypot = req.body.website || "";
-  var timestamp = parseInt(req.body.ts, 10) || 0;
-  var now = Date.now();
+  var formSource = typeof req.body.source === "string" ? req.body.source.substring(0, 40) : "";
+  var attr = access.attribution(req.body);
+  var source = access.describeSource(formSource, attr);
 
-  // Honeypot check — real users never fill this hidden field
-  if (honeypot) {
-    context.log.warn("Honeypot triggered, rejecting submission");
-    context.res = {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-      body: { success: true },
-    };
-    return;
-  }
-
-  // Time-based check — bots submit instantly
-  if (timestamp && now - timestamp < MIN_SUBMIT_MS) {
-    context.log.warn("Time check failed, rejecting submission");
+  // Honeypot, missing/too-fast/stale timestamp. Real forms always send ts and source;
+  // a POST without them came straight at the API (the "Source: unknown" signups).
+  var bot = access.botCheck(req.body);
+  if (!bot && !formSource) bot = "no-source";
+  if (bot) {
+    context.log.warn("subscribe: bot check failed (" + bot + ")");
     context.res = {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -125,6 +117,7 @@ module.exports = async function (context, req) {
       }
     }
 
+    var invited = await access.isAllowed(email);
     var rowKey = crypto.createHash("sha256").update(email).digest("hex");
 
     await tableClient.upsertEntity({
@@ -132,6 +125,15 @@ module.exports = async function (context, req) {
       rowKey: rowKey,
       email: email,
       source: source,
+      formSource: formSource,
+      referrer: attr.referrer,
+      landing: attr.landing,
+      utmSource: attr.utmSource,
+      utmMedium: attr.utmMedium,
+      utmCampaign: attr.utmCampaign,
+      utmTerm: attr.utmTerm,
+      utmContent: attr.utmContent,
+      agentAccess: invited ? "invited" : "none",
       subscribedAt: new Date().toISOString(),
       ipHash: ipHash,
     });
@@ -148,7 +150,7 @@ module.exports = async function (context, req) {
           senderAddress: senderEmail,
           content: {
             subject: "Solace signup: " + email,
-            plainText: "New signup on Solace!\n\nEmail: " + email + "\nSource: " + source + "\nTime: " + new Date().toISOString(),
+            plainText: "New signup on Solace!\n\nEmail: " + email + "\nSource: " + source + "\nAgent access: " + (invited ? "yes (on allowlist)" : "no (approve with: node tools/solace-admin.js approve " + email + ")") + "\nTime: " + new Date().toISOString(),
           },
           recipients: {
             to: [{ address: notifyEmail }],

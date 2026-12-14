@@ -188,3 +188,9 @@ This project uses [Spec Kit](https://github.com/github/spec-kit) for structured 
   <em>Made with care · Powered by Perplexity Computer</em><br>
   <sub>🕯️ Finding solace in the quiet revolution</sub>
 </p>
+
+## 🔒 Invite-only agent
+
+The Solace chat agent is invite-only. Allowlisted emails get a magic sign-in link; everyone else
+lands on a waitlist. Per-user and global daily token budgets cap spend. Setup, app settings,
+rollout and the admin tool are in [`specs/004-invite-only/plan.md`](specs/004-invite-only/plan.md).

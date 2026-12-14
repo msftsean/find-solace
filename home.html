@@ -455,7 +455,7 @@
           fetch('/api/subscribe', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: email, website: website, ts: ts, source: source })
+            body: JSON.stringify({ email: email, website: website, ts: ts, source: source, attribution: window.SolaceAccess ? window.SolaceAccess.attribution() : null })
           })
           .then(function(res) { return res.json(); })
           .then(function(data) {
@@ -1512,6 +1512,13 @@
               return;
             }
 
+            // Invite-only gate: not signed in, or no longer on the allowlist
+            if (status === 401 && err && err.code === 'invite_required') {
+              showErrorMessage(err.error || 'Solace is invite-only right now.');
+              if (window.SolaceAccess) window.SolaceAccess.showGate();
+              return;
+            }
+
             // Preserve partial streamed content if any
             if (streamBubble && streamContent) {
               finalizeStreamingBubble(streamBubble, streamContent);
@@ -1527,7 +1534,7 @@
             }
 
             // Show error message
-            showErrorMessage(status === 0 ? getErrorMessage(500) : getErrorMessage(status));
+            showErrorMessage((status === 429 || status === 503) && err && err.error ? err.error : (status === 0 ? getErrorMessage(500) : getErrorMessage(status)));
           }
         );
       }
@@ -1658,5 +1665,6 @@
       }
     })();
   </script>
+<script src="/access.js" defer></script>
 </body>
 </html>
