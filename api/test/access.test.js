@@ -202,3 +202,23 @@ test("fails closed when the session secret is missing", async () => {
   assert.equal(c.res.status, 401);
   process.env.SOLACE_SESSION_SECRET = saved;
 });
+
+function principal(provider, login) {
+  return Buffer.from(JSON.stringify({ identityProvider: provider, userDetails: login, userRoles: ["anonymous", "authenticated"] })).toString("base64");
+}
+
+test("github: allowed login gets through, others and non-github providers do not", async () => {
+  fresh();
+  process.env.SOLACE_ALLOWED_GITHUB = "sgayle, MsftSean";
+  let c = ctx();
+  await chat(c, { headers: { "x-ms-client-principal": principal("github", "msftsean") }, body: { messages: msgs } });
+  assert.equal(c.res.status, 200);
+  assert.equal(lastUpstream.init.headers["X-Solace-User"], a.userId("github:msftsean"));
+  c = ctx();
+  await chat(c, { headers: { "x-ms-client-principal": principal("github", "someone-else") }, body: { messages: msgs } });
+  assert.equal(c.res.status, 401);
+  c = ctx();
+  await chat(c, { headers: { "x-ms-client-principal": principal("aad", "sgayle") }, body: { messages: msgs } });
+  assert.equal(c.res.status, 401);
+  delete process.env.SOLACE_ALLOWED_GITHUB;
+});

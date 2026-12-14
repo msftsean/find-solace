@@ -9,6 +9,7 @@
  * App settings:
  *   SOLACE_SESSION_SECRET   required, >= 32 random bytes (hex/base64). Fails closed if missing.
  *   SOLACE_ALLOWLIST        optional, comma/semicolon/newline separated emails
+ *   SOLACE_ALLOWED_GITHUB   optional, GitHub logins allowed via SWA's built-in GitHub sign-in
  *   SITE_URL                e.g. https://www.findsolace.io (used in magic links)
  *   AZURE_STORAGE_CONNECTION_STRING  existing; table "access" holds allow/waitlist/usage rows
  */
@@ -140,14 +141,40 @@ function sessionCookies(token, maxAge) {
   ];
 }
 
-/** Returns { email, uid } for a valid, still-allowlisted session, else null. */
+/**
+ * SWA built-in auth principal. SWA sets x-ms-client-principal for managed functions
+ * and drops any value a client sends, so it can be trusted here.
+ */
+function swaPrincipal(req) {
+  var raw = req.headers && req.headers["x-ms-client-principal"];
+  if (!raw) return null;
+  try { return JSON.parse(Buffer.from(raw, "base64").toString("utf8")); } catch (e) { return null; }
+}
+function allowedGithubLogins() {
+  return new Set(String(process.env.SOLACE_ALLOWED_GITHUB || "")
+    .split(/[,;\s]+/).map(function (x) { return x.trim().toLowerCase(); }).filter(Boolean));
+}
+
+/**
+ * Returns { email, uid } for a valid, still-allowlisted user, else null.
+ * Two ways in: the magic-link session cookie, or SWA GitHub sign-in for a login in SOLACE_ALLOWED_GITHUB.
+ */
 async function getSessionUser(req) {
-  var payload;
+  var payload = null;
   try { payload = verifyToken(parseCookies(req)[SESSION_COOKIE], "session"); }
-  catch (e) { return null; } // missing secret: fail closed
-  if (!payload || !payload.e) return null;
-  if (!(await isAllowed(payload.e))) return null;
-  return { email: payload.e, uid: userId(payload.e) };
+  catch (e) { payload = null; } // missing secret: cookie path fails closed
+  if (payload && payload.e && (await isAllowed(payload.e))) {
+    return { email: payload.e, uid: userId(payload.e) };
+  }
+  var p = swaPrincipal(req);
+  if (p && p.identityProvider === "github" && p.userDetails) {
+    var login = String(p.userDetails).toLowerCase();
+    if (allowedGithubLogins().has(login)) {
+      var id = "github:" + login;
+      return { email: id, uid: userId(id) };
+    }
+  }
+  return null;
 }
 
 // ---------- request helpers ----------
@@ -223,6 +250,6 @@ module.exports = {
   ACCESS_TABLE, SESSION_COOKIE, HINT_COOKIE, LINK_TTL_SEC, SESSION_TTL_SEC,
   getTable, _setTableFactory,
   normalizeEmail, isValidEmail, emailKey, userId, loadAllowlist, isAllowed,
-  signToken, verifyToken, parseCookies, sessionCookies, getSessionUser,
+  signToken, verifyToken, parseCookies, sessionCookies, getSessionUser, swaPrincipal,
   clientIpHash, botCheck, overLimit, attribution, describeSource, json,
 };

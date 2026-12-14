@@ -48,6 +48,8 @@
     '.sa-close{position:absolute;top:.6rem;right:.8rem;background:none;border:0;font-size:1.5rem;line-height:1;color:var(--color-text-muted,#8B7E6E);cursor:pointer}',
     '.sa-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}',
     '.sa-msg{margin-top:.75rem;font-size:.95rem}',
+    '.sa-alt{margin:1rem 0 0;font-size:.9rem;text-align:center}',
+    '.sa-alt a{color:var(--color-primary-text,#8A5D26)}',
     '.sa-msg.sa-err{color:var(--color-error,#c44)}',
     '.sa-toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);background:var(--color-secondary,#5B7F6E);color:#fff;padding:.75rem 1.25rem;border-radius:999px;z-index:10001;box-shadow:0 8px 24px rgba(0,0,0,.2)}'
   ].join('');
@@ -84,7 +86,9 @@
       '<input type="hidden" name="ts">' +
       '<button type="submit">Request access</button>' +
       '<div class="sa-msg" role="status" aria-live="polite"></div>' +
-      '</form></div>';
+      '</form>' +
+      '<p class="sa-alt"><a href="/.auth/login/github?post_login_redirect_uri=%2F%3Faccess%3Dgranted">Invited by GitHub account? Sign in with GitHub</a></p>' +
+      '</div>';
     overlay.querySelector('.sa-lead').textContent = message ||
       'Have an invite? Enter your email and we\'ll send you a sign-in link. No invite yet? Leave your email and you\'ll go on the waitlist.';
     var form = overlay.querySelector('form');

@@ -29,6 +29,10 @@ check was skipped whenever `ts` was missing. Newsletter signups never gated the 
 | `infra/budget.bicep` | monthly RG budget, alerts at 50/80/100% actual and 100% forecast |
 | `api/tools/solace-admin.js` | allow, revoke, approve (`--invite`), waitlist, subscribers, usage, prune |
 
+Second way in: SWA's built-in GitHub provider. `/api/chat` accepts the `x-ms-client-principal`
+header (set by SWA, client values are dropped) when `identityProvider` is `github` and the login is
+in `SOLACE_ALLOWED_GITHUB`. The gate shows a "Sign in with GitHub" link.
+
 Revocation is immediate (within the 60 s allowlist cache): every chat call re-checks the allowlist.
 Everything fails closed: no `SOLACE_SESSION_SECRET` or no table storage means no chat.
 
@@ -38,6 +42,7 @@ Everything fails closed: no `SOLACE_SESSION_SECRET` or no table storage means no
 |---|---|
 | `SOLACE_SESSION_SECRET` | **required.** `openssl rand -hex 32` |
 | `SOLACE_ALLOWLIST` | seed emails, comma separated (the table can add or revoke more) |
+| `SOLACE_ALLOWED_GITHUB` | GitHub logins allowed through SWA's built-in GitHub sign-in (`/.auth/login/github`) |
 | `SITE_URL` | `https://www.findsolace.io` |
 | `SOLACE_DAILY_TOKEN_LIMIT` | per user per UTC day, default `50000` |
 | `SOLACE_GLOBAL_DAILY_TOKEN_LIMIT` | all users per UTC day, default `500000` |
@@ -105,6 +110,6 @@ signups like the `Source: unknown` ones).
 
 ## Tests
 
-`cd api && npm test` (node:test, in-memory table fake, no Azure needed): 16 cases covering
+`cd api && npm test` (node:test, in-memory table fake, no Azure needed): 17 cases covering
 tokens, the 401 gate, revocation, parameter stripping, quotas, kill switch, waitlist and
 attribution, rate limits, magic link, sign out and fail-closed.
